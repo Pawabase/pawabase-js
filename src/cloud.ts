@@ -377,7 +377,12 @@ export interface ApiKey {
 export interface CreateProjectInput {
   name: string;
   description?: string;
+  /** `shared` (default: on Pawabase's shared infrastructure) or `dedicated` (its database on a server of its own, 30 GB disk; its API and file storage stay shared). */
+  type?: "shared" | "dedicated";
+  /** For a dedicated project: `ng-lagos-alpha` or `ng-lagos-falcon`. Ignored for a shared project. */
   region?: string;
+  /** For a dedicated project: nano, micro, small, medium, large, xlarge, 2xlarge … 5xlarge, or standard (the default). Only the sizes the region offers. */
+  size?: string;
   /** A marketplace app's slug: it is installed as soon as the project is running. */
   app?: string;
   /** Values for the app's variables. */
