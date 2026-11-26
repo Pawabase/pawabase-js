@@ -331,6 +331,8 @@ export interface Project {
   /** The full name of the project's first environment (what clients send as `x-environment`). `null` until it is running. */
   default_environment: string | null;
   app: ProjectApp | null;
+  /** Why a `failed` project failed, in words to show the person, and whether {@link Projects.retry} may help. `null` otherwise. */
+  failure: { reason: string; retryable: boolean } | null;
   integration: { name: string; client_id: string } | null;
   created_by_email: string | null;
   created_at: string;
@@ -366,6 +368,8 @@ export interface ApiKey {
   name: string;
   role: "publishable" | "secret";
   prefix: string;
+  /** A publishable key's whole value, readable again (it is public by design). Always `null` for a secret key, and for publishable keys made before server 0.32. */
+  key: string | null;
   scopes: string[];
   environments: string[];
   expires_at: string | null;
@@ -379,7 +383,7 @@ export interface CreateProjectInput {
   description?: string;
   /** `shared` (default: on Pawabase's shared infrastructure) or `dedicated` (its database on a server of its own, 30 GB disk; its API and file storage stay shared). */
   type?: "shared" | "dedicated";
-  /** For a dedicated project: `ng-lagos-alpha` or `ng-lagos-falcon`. Ignored for a shared project. */
+  /** For a dedicated project: a region `code` from {@link PawabaseCloud.regions}. Ignored for a shared project. */
   region?: string;
   /** For a dedicated project: nano, micro, small, medium, large, xlarge, 2xlarge … 5xlarge, or standard (the default). Only the sizes the region offers. */
   size?: string;
@@ -387,6 +391,30 @@ export interface CreateProjectInput {
   app?: string;
   /** Values for the app's variables. */
   values?: Record<string, string>;
+}
+
+export interface CreateProjectOptions {
+  /**
+   * Send the same value when you retry after a timeout or a network error: the retry answers with the project the first attempt made
+   * instead of making a second one. Kept 24 hours, per organization. A new project needs a new key.
+   */
+  idempotencyKey?: string;
+}
+
+export interface Region {
+  code: string;
+  name: string;
+  /** Whether it takes new dedicated projects now. */
+  available: boolean;
+  sizes: { code: string; name: string; vcpus: number; memory_gb: number; default: boolean }[];
+}
+
+export interface RegionCatalog {
+  /** Whether this Cloud offers dedicated projects at all. */
+  dedicated: boolean;
+  default_size: string;
+  disk_gb: number;
+  regions: Region[];
 }
 
 export interface CreateKeyInput {
@@ -446,6 +474,11 @@ export class PawabaseCloud {
     return this.request("GET", "/token");
   }
 
+  /** Where a dedicated project can run and the sizes each region offers (the codes `projects.create` takes). Scope `projects:read`. */
+  regions(): Promise<RegionCatalog> {
+    return this.request("GET", "/regions");
+  }
+
   /**
    * Inside one project: everything Studio can do there, through `/v1/projects/{ref}/studio/…`. Reads need `project:read`, writes
    * `project:write`. See {@link ProjectStudio}.
@@ -458,11 +491,11 @@ export class PawabaseCloud {
    * One call to `/v1`. The answer is the parsed JSON (or `undefined` for an empty one); an error answer throws {@link CloudError}.
    * Use it for an endpoint this class has no method for yet.
    */
-  async request<T = any>(method: string, path: string, options: { body?: unknown; query?: Record<string, string | undefined>; signal?: AbortSignal } = {}): Promise<T> {
+  async request<T = any>(method: string, path: string, options: { body?: unknown; query?: Record<string, string | undefined>; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<T> {
     const query = new URLSearchParams();
     for (const [k, v] of Object.entries(options.query ?? {})) if (v !== undefined) query.set(k, v);
     const url = `${this.baseUrl}/v1${path}${query.toString() ? `?${query}` : ""}`;
-    const headers: Record<string, string> = { authorization: `Bearer ${await this.getToken()}`, accept: "application/json" };
+    const headers: Record<string, string> = { ...options.headers, authorization: `Bearer ${await this.getToken()}`, accept: "application/json" };
     if (options.body !== undefined) headers["content-type"] = "application/json";
     const timer = new AbortController();
     const stop = setTimeout(() => timer.abort(), this.timeout);
@@ -511,9 +544,18 @@ class Projects {
     return this.c.request("GET", `/projects/${encodeURIComponent(ref)}`);
   }
 
-  /** Scope `projects:write`, role member. Answers at once with the project in state `creating`: use {@link waitUntilRunning}. */
-  create(input: CreateProjectInput): Promise<Project> {
-    return this.c.request("POST", "/projects", { body: input });
+  /**
+   * Scope `projects:write`, role member. Answers at once with the project in state `creating`: use {@link waitUntilRunning}.
+   * Pass `idempotencyKey` so a retry after a timeout cannot make a second project.
+   */
+  create(input: CreateProjectInput, options: CreateProjectOptions = {}): Promise<Project> {
+    const headers = options.idempotencyKey ? { "idempotency-key": options.idempotencyKey } : undefined;
+    return this.c.request("POST", "/projects", { body: input, headers });
+  }
+
+  /** Set a `failed` project up again, from the step that failed. Then {@link waitUntilRunning}. Role admin. */
+  retry(ref: string): Promise<Project> {
+    return this.c.request("POST", `/projects/${encodeURIComponent(ref)}/retry`);
   }
 
   /** Rename, or change the description (an empty one clears it). Scope `projects:write`, role admin. */
@@ -547,7 +589,7 @@ class Projects {
   /** Wait until a new project is `running`. Throws if it ends up `failed` or `paused`, or if the wait runs out. */
   async waitUntilRunning(ref: string, options: WaitOptions = {}): Promise<Project> {
     return this.until(ref, (p) => p.state !== "creating", options, (p) => {
-      if (p.state !== "running") throw new Error(`Project ${ref} ended up ${p.state}`);
+      if (p.state !== "running") throw new Error(`Project ${ref} ended up ${p.state}${p.failure ? `: ${p.failure.reason}` : ""}`);
     });
   }
 
@@ -558,7 +600,7 @@ class Projects {
     });
   }
 
-  /** The project's API keys (never their secret values). Scope `project:read`, role member. */
+  /** The project's API keys. A publishable key's value is in `key`; a secret key's never is. Scope `project:read`, role member. */
   async listKeys(ref: string): Promise<ApiKey[]> {
     return (await this.c.request<{ data: ApiKey[] }>("GET", `/projects/${encodeURIComponent(ref)}/api-keys`)).data;
   }

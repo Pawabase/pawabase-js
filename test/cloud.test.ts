@@ -169,3 +169,23 @@ test("the Studio API reaches a project's server by target and path", async () =>
   assert.equal(f.calls[1]!.url, "https://dashboard.pawabase.com/v1/projects/p1/studio/platform/envs/acme-p1-development/resources");
   assert.equal(f.calls[1]!.method, "POST");
 });
+
+test("create sends an Idempotency-Key when given one, retry and regions call their routes", async () => {
+  const f = fake((seen) => (seen.url.endsWith("/regions") ? json({ dedicated: false, default_size: "standard", disk_gb: 30, regions: [] }) : json({ ref: "p1", state: "creating" }, 201)));
+  const cloud = new PawabaseCloud({ token: "t", fetch: f.fetch });
+  await cloud.projects.create({ name: "Shop" }, { idempotencyKey: "shop-1" });
+  await cloud.projects.create({ name: "Shop" });
+  await cloud.projects.retry("p1");
+  const catalog = await cloud.regions();
+  assert.equal(f.calls[0]!.headers["idempotency-key"], "shop-1");
+  assert.equal(f.calls[1]!.headers["idempotency-key"], undefined);
+  assert.equal(f.calls[0]!.headers.authorization, "Bearer t");
+  assert.equal(f.calls[2]!.url, "https://dashboard.pawabase.com/v1/projects/p1/retry");
+  assert.equal(catalog.default_size, "standard");
+});
+
+test("waiting on a project that failed says why", async () => {
+  const f = fake(() => json({ ref: "p1", state: "failed", failure: { reason: "Setting the project up failed.", retryable: true } }));
+  const cloud = new PawabaseCloud({ token: "t", fetch: f.fetch });
+  await assert.rejects(cloud.projects.waitUntilRunning("p1", { interval: 1 }), /ended up failed: Setting the project up failed\./);
+});
