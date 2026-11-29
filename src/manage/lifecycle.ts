@@ -47,14 +47,39 @@ export class Environments extends Service {
     return this.post("/promote", { to, include: options.include, dry_run: options.dryRun ?? false });
   }
 
-  /** Export definitions, roles and settings as a document another project can apply. */
-  blueprint(): Promise<Api> {
-    return this.get("/blueprint");
+  /** This environment written as `.pwa` files, with a `revision`. `data` adds sample rows. */
+  code(options: { data?: boolean } = {}): Promise<Api> {
+    return this.get(options.data ? "/code?data=true" : "/code");
   }
 
-  /** Build new environments from a blueprint; each must not exist yet. */
-  applyBlueprint(blueprint: Body, environments: string[] = ["development", "production"]): Promise<Api> {
-    return this.project("POST", "/blueprints/apply", { body: { blueprint, environments } });
+  /** What deploying `files` to this environment would change, and the problems in them. */
+  planCode(files: Record<string, string>, options: { variables?: Record<string, string> } = {}): Promise<Api> {
+    return this.post("/code/plan", { files, variables: options.variables ?? {} });
+  }
+
+  /** Make this environment match `files`. */
+  deployCode(files: Record<string, string>, options: { variables?: Record<string, string>; revision?: string; allowDestructive?: boolean } = {}): Promise<Api> {
+    return this.post("/code/deploy", {
+      files,
+      variables: options.variables ?? {},
+      revision: options.revision,
+      allow_destructive: options.allowDestructive ?? false,
+    });
+  }
+
+  /** Build an app written in `.pwa` into this environment, which must still be empty. */
+  installApp(files: Record<string, string>, options: { variables?: Record<string, string> } = {}): Promise<Api> {
+    return this.post("/code/install", { files, variables: options.variables ?? {} });
+  }
+
+  /** What an app declares and the variables it needs. */
+  checkApp(files: Record<string, string>, options: { variables?: Record<string, string> } = {}): Promise<Api> {
+    return this.project("POST", "/code/check", { body: { files, variables: options.variables ?? {} } });
+  }
+
+  /** Build new environments from an app; each must not exist yet. */
+  createFromApp(files: Record<string, string>, options: { variables?: Record<string, string>; environments?: string[] } = {}): Promise<Api> {
+    return this.project("POST", "/code/install", { body: { files, variables: options.variables ?? {}, environments: options.environments } });
   }
 
   /** Re-read the deployed function code now. */
