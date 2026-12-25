@@ -119,7 +119,6 @@ export class PawabaseClient<DB extends DatabaseShape = Untyped> {
       fetch: fetchImpl,
       headers: {
         ...(options.project ? { "x-project-id": options.project } : {}),
-        ...(options.environment ? { "x-environment": options.environment } : {}),
         ...options.headers,
       },
       timeoutMs: options.timeoutMs ?? 30_000,

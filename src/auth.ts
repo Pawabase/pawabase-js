@@ -693,8 +693,7 @@ export class AuthClient implements TokenProvider {
 
   /** The public keys that verify integration tokens ({@link issueToken}), for a server that checks them. */
   async jwks(): Promise<{ keys: Array<Record<string, unknown>> }> {
-    const { environment } = this.scope();
-    return this.http.request({ path: `/auth/v1/token-keys/${encodeURIComponent(environment)}/jwks`, auth: "none" });
+    return this.http.request({ path: "/auth/v1/token-keys/jwks", auth: "none" });
   }
 
   /**
@@ -704,14 +703,13 @@ export class AuthClient implements TokenProvider {
     return this.http.request({ method: "POST", path: "/auth/v1/token-profiles/issue", body: { profile } });
   }
 
-  /** Where to send the browser for a social sign-in. Needs `environment` in the client options (or a signed-in session, which names it). */
+  /** Where to send the browser for a social sign-in. */
   signInWithOAuthUrl(provider: string, options: { redirectTo?: string } = {}): string {
-    const { environment } = this.scope();
     if (isSecretKey(this.http.config.apiKey)) {
       throw new ConfigError("Refusing to put a secret key in a URL: use a publishable key for social sign-in.");
     }
     const query = queryString({ redirect_to: options.redirectTo, apikey: this.http.config.apiKey });
-    return this.http.url(`/auth/v1/authorize/${encodeURIComponent(environment)}/${encodeURIComponent(provider)}`) + query;
+    return this.http.url(`/auth/v1/authorize/${encodeURIComponent(provider)}`) + query;
   }
 
   /** Trade the `code` a sign-in redirect carried for a session (pass the verifier of a PKCE `code_challenge` if the sign-in began with one). */
@@ -765,21 +763,6 @@ export class AuthClient implements TokenProvider {
       throw new ConfigError("signInWithOAuth redirects a browser. On a server, use signInWithOAuthUrl().");
     }
     window.location.assign(this.signInWithOAuthUrl(provider, options));
-  }
-
-  /**
-   * How a keyless path names the environment: `<project>.<environment>`, the project alone for its default environment, or the
-   * full name a signed-in session carries.
-   */
-  private scope(): { environment: string } {
-    const { project, environment } = this.options;
-    if (project) return { environment: environment ? `${project}.${environment}` : project };
-    const claims = this.session ? decodeJwt(this.session.access_token) : null;
-    const named = environment ?? (typeof claims?.["env"] === "string" ? claims["env"] : undefined);
-    if (!named) {
-      throw new ConfigError("Social sign-in needs the project: pass `project` to createClient().");
-    }
-    return { environment: named };
   }
 
   /**

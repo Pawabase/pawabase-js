@@ -1,10 +1,11 @@
-import { Definitions, Service, seg, type Api } from "./base.js";
+import { Definitions, OPS, STORAGE, Service, seg, type Api } from "./base.js";
 
 /**
  * Storage administration: buckets, the objects in them, temporary share links and signed URLs. (Reading and writing files as
  * your app does is `client.storage`; this is the operator's view and works with a secret key regardless of policies.)
  */
 export class Buckets extends Definitions {
+  protected override readonly prefix = STORAGE;
   protected override readonly kind = "buckets";
 
   /** One page of the bucket's objects: `{ files, prefixes, cursor }`. */
@@ -74,13 +75,20 @@ export class Buckets extends Definitions {
   deleteFolder(bucket: string, prefix: string): Promise<Api> {
     return this.del(`${seg(this.kind, bucket, "folders")}/${prefix.split("/").filter(Boolean).map(encodeURIComponent).join("/")}`);
   }
+
+  /** What the project's files are and how much they take. */
+  insights(): Promise<Api> {
+    return this.get("/storage-insights");
+  }
 }
 
 /** The environment's response cache. */
 export class Cache extends Service {
-  /** The project's cache statistics (not scoped to one environment). */
+  protected override readonly prefix = OPS;
+
+  /** The project's cache statistics. */
   stats(): Promise<Api> {
-    return this.project("GET", "/cache");
+    return this.get("/cache");
   }
 
   /** Drop cached responses by tag (`resource:posts`) or for whole resources. */

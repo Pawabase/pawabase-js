@@ -175,17 +175,14 @@ export class BucketClient {
   }
 
   /**
-   * The object's stable address on the gateway, `…/storage/v1/files/<project>.<environment>/<bucket>/<key>` (or `<project>`
-   * alone for the project's default environment), with no key in it. Anyone can
-   * open it when the bucket is public; otherwise the bucket's read rule decides. Pass `transform` for a resized image. Needs
-   * `project` in the client options.
+   * The object's stable address on the gateway, `…/storage/v1/files/<bucket>/<key>`, with no key in it. Anyone can
+   * open it when the bucket is public; otherwise the bucket's read rule decides. Pass `transform` for a resized image.
    */
   fileUrl(key: string, transform: ImageTransform = {}): string {
-    const environment = fileEnvironment(this.http.config.headers);
     const query: Record<string, string | number> = {};
     for (const [name, value] of Object.entries(transform)) if (value !== undefined && value !== null) query[name] = value as string | number;
     return this.http.url(
-      `/storage/v1/files/${encodeURIComponent(environment)}/${encodeURIComponent(this.name)}/${encodePath(cleanKey(key))}`,
+      `/storage/v1/files/${encodeURIComponent(this.name)}/${encodePath(cleanKey(key))}`,
       query,
     );
   }
@@ -216,10 +213,7 @@ export class BucketClient {
     if (!isSecretKey(this.http.config.apiKey)) {
       throw new ConfigError("Share links are made with a secret key. Create them on your server.");
     }
-    // The project's id in the environment's place means the environment this client is served by (its default, when it names none).
-    const environment = this.http.config.headers["x-environment"] || this.http.config.headers["x-project-id"];
-    if (!environment) throw new ConfigError("Share links need the project: pass `project` to createClient().");
-    return `/platform/v1/envs/${encodeURIComponent(environment)}/buckets/${encodeURIComponent(this.name)}/${suffix}`;
+    return `/storage/v1/manage/buckets/${encodeURIComponent(this.name)}/${suffix}`;
   }
 
   /** A temporary URL that lets anyone with it read the object, with no key. Needs read access yourself. */
@@ -278,13 +272,3 @@ export class BucketClient {
   }
 }
 
-/** How a keyless file URL names the environment: `<project>.<environment>`, or the project alone for its default environment. */
-function fileEnvironment(headers: Record<string, string>): string {
-  const project = headers["x-project-id"];
-  const environment = headers["x-environment"];
-  if (!project) {
-    if (environment) return environment; // a full name, as before projects
-    throw new ConfigError("fileUrl needs the project: pass `project` to createClient().");
-  }
-  return environment ? `${project}.${environment}` : project;
-}

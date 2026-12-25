@@ -19,7 +19,6 @@ const pawabase = createClient({
   url: "https://api.example.com",       // your gateway
   project: "01JC4…",                    // your project's id (Studio → Overview → Connect)
   apiKey: "pb_pk_…",                    // a publishable key of the project
-  // environment: "production",         // optional: its name in the project; left out, the project's default
 });
 
 await pawabase.auth.signInWithPassword({ email: "ada@example.com", password: "…" });
@@ -38,13 +37,10 @@ const { data, total } = await pawabase
 
 ## Keys
 
-A key belongs to a project. It reaches every environment of the project, or only the ones it was limited to when it was
-made (Studio → Settings → API keys). Every request carries the key in the `apikey` header, the project in `x-project-id`, and
-the environment you named in `x-environment` (left out, the project's default environment answers, or the key's only one).
-A signed-in user's token goes in `Authorization` automatically. Keys made before keys belonged to projects keep working: each
-reaches the one environment it was made for.
+A key belongs to a project. One instance is one project. Every request carries the key in the `apikey` header and the project in `x-project-id`.
+A signed-in user's token goes in `Authorization` automatically.
 
-One key can reach several environments, so the same app can talk to another one without a second key:
+`withEnvironment` is kept so older callers still compile; the instance no longer has several environments:
 
 ```ts
 const staging = pawabase.withEnvironment("staging"); // same project and key; its own session and realtime connection
@@ -238,14 +234,13 @@ import { createClient } from "@pawabase/client";
 import { manage } from "@pawabase/client/manage";
 import { admin } from "@pawabase/client/admin";
 
-const pawabase = createClient({ url, project, apiKey: process.env.PAWABASE_SECRET_KEY!, environment: "production" });
+const pawabase = createClient({ url, project, apiKey: process.env.PAWABASE_SECRET_KEY! });
 const m = manage(pawabase);
 
 await m.secrets.set("STRIPE_KEY", "sk_live_…");
 await m.agents.create({ name: "support", model: "chat", instructions: "Answer from the docs.", knowledge: ["docs"] });
 await m.jobs.replay({ job: "send_mail", sinceMinutes: 60, dryRun: true });
-await m.backups.snapshot("before-launch");
-await manage(pawabase, "staging").flows.list();            // the same API for another environment the key may manage
+await m.database.engine();
 
 const a = admin(pawabase);                                  // the people who sign in to your application
 await a.users.create({ email: "ada@example.com", password: "…", roles: ["editor"] });
@@ -256,8 +251,8 @@ await a.orgs.addMember("acme", { email: "ada@example.com", role: "admin" });
 `manage()` groups the platform by what you are doing: **data** (`resources`, `schema`, `policies`, `schemas`, `routes`, `database`),
 **agents** (`agents`, `agentRuns`, `knowledgeBases`, `connections`), **automation** (`flows`, `schedules`, `subscriptions`, `events`, `webhooks`, `inboundHooks`, `jobs`), **files and mail** (`buckets`, `cache`, `mail`,
 `mailTemplates`), **access** (`keys`, `secrets`, `domains`), **observe** (`observability`, `alarms`, `statusPage`, `health`) and **lifecycle**
-(`environments`, `versions`, `backups`). Definitions (`flows`, `policies`, `webhooks`…) share `list`, `getOne`, `create`, `replace` and `remove`. `admin()` has `users`, `roles`, `orgs`, `invitations`, `sessions`, `apiKeys`, `machines`, `devices`, `privacy` and `insight`
-(events, statistics, identity backup, hosted pages). `admin().users` also reads a person's `activity()` and `timeline()` (sign-ins, account changes and requests) and handles data requests with `exportData()` and `eraseData()`. Both refuse a publishable key, and a key manages only its own environment.
+(`environments`: the project as `.pwa` code). Definitions (`flows`, `policies`, `webhooks`…) share `list`, `getOne`, `create`, `replace` and `remove`. `admin()` has `users`, `roles`, `orgs`, `invitations`, `sessions`, `apiKeys`, `machines`, `devices`, `privacy` and `insight`
+(events, statistics, identity backup, hosted pages). `admin().users` also reads a person's `activity()` and `timeline()` (sign-ins, account changes and requests) and handles data requests with `exportData()` and `eraseData()`. Both refuse a publishable key.
 
 ## Connecting a product to Pawabase (OAuth and the Management API)
 
@@ -279,14 +274,14 @@ const pawabase = new PawabaseCloud({ token: oauth.tokenSource(tokens, { onRefres
 const project = await pawabase.projects.waitUntilRunning((await pawabase.projects.create({ name: "Customer portal" })).ref);
 ```
 
-It also covers platform apps (`oauth.clientCredentials()`, `claimLink`), personal tokens (`new PawabaseCloud({ token: "pbp_…" })`), marketplace apps, API keys, and everything Studio can do inside a project (`pawabase.studio(ref)`). Errors are `OAuthError` (`code` is the OAuth error, `needsReconnect` for `invalid_grant`) and `CloudError` (`code`, `status`, `details`).
+It also covers platform apps (`oauth.clientCredentials()`, `claimLink`), personal tokens (`new PawabaseCloud({ token: "pbp_…" })`), API keys, and everything Studio can do inside a project (`pawabase.studio(ref)`). Create takes `options` (`database`, `origins`, `rate_per_minute`, `log_days`, `signups`, `auto_updates`, `disk_gb`). Errors are `OAuthError` (`code` is the OAuth error, `needsReconnect` for `invalid_grant`) and `CloudError` (`code`, `status`, `details`).
 
 ## Types
 
 Generate a `Database` type from your environment's OpenAPI document:
 
 ```bash
-npx pawabase-types --url https://api.example.com --project acme --env production --out src/pawabase.types.ts
+npx pawabase-types --url https://api.example.com --project acme --out src/pawabase.types.ts
 # or, with the document saved from Studio's API Explorer:
 npx pawabase-types --file openapi.json --out src/pawabase.types.ts
 ```
