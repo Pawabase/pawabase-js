@@ -18,13 +18,11 @@
 import type { PawabaseClient } from "./client.js";
 import { ConfigError } from "./errors.js";
 import type { HttpClient } from "./http.js";
-import { Service, seg, type Api, type Body } from "./manage/base.js";
+import { AUTH, Service, seg, type Api, type Body } from "./manage/base.js";
 import { isSecretKey } from "./util.js";
 
 class AdminService extends Service {
-  protected override path(suffix = ""): string {
-    return `/platform/v1/envs/${encodeURIComponent(this.environment)}/auth${suffix}`;
-  }
+  protected override readonly prefix = AUTH;
 }
 
 export interface NewUser {
@@ -428,6 +426,11 @@ export class Insight extends AdminService {
   /** Counts of users, sign-ins, MFA use and failures. */
   stats(): Promise<Api> {
     return this.get("/stats");
+  }
+
+  /** Sign-ins over a period: who got in, who was refused and why. */
+  insights(options: { minutes?: number } = {}): Promise<Api> {
+    return this.get("/insights", { minutes: options.minutes ?? 60 });
   }
 
   /** Every identity (users, organizations, roles, factors) as a document. */

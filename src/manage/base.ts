@@ -6,25 +6,38 @@ export type Api = Record<string, any>;
 export type Query = Record<string, QueryValue | QueryValue[]>;
 export type Body = Record<string, unknown>;
 
+export const REST = "/rest/v1/manage";
+export const STORAGE = "/storage/v1/manage";
+export const REALTIME = "/realtime/v1/manage";
+export const FLOWS = "/flows/v1/manage";
+export const AUTH = "/auth/v1/manage";
+export const PLATFORM = "/platform/v1";
+export const MAIL = "/mail/v1/manage";
+export const OPS = "/ops/v1/manage";
+export const STUDIO = "/studio/v1/manage";
+export const AI = "/ai/v1/manage";
+
 /** URL path segments, each encoded: `seg("flows", name, "run")` → `/flows/<name>/run`. */
 export function seg(...parts: Array<string | number>): string {
   return "/" + parts.map((part) => encodeURIComponent(String(part))).join("/");
 }
 
-/** Everything a management service shares: the environment a call is for, and the five verbs. */
+/** Everything a management service shares: the service prefix a call is for, and the five verbs. */
 export class Service {
+  protected readonly prefix: string = "";
+
   constructor(
     protected readonly http: HttpClient,
     private readonly environmentName: string,
   ) {}
 
-  /** The environment this service manages. */
+  /** Kept so older callers that still read `environment` do not break; the instance has one environment. */
   get environment(): string {
     return this.environmentName;
   }
 
   protected path(suffix = ""): string {
-    return `/platform/v1/envs/${encodeURIComponent(this.environmentName)}${suffix}`;
+    return `${this.prefix}${suffix}`;
   }
 
   protected get<T = Api>(suffix = "", query?: Query): Promise<T> {
@@ -47,14 +60,14 @@ export class Service {
     return this.http.request<T>({ method: "DELETE", path: this.path(suffix), ...(query ? { query } : {}), ...(body !== undefined ? { body } : {}) });
   }
 
-  /** A call that is not scoped to an environment (`/platform/v1/...`). */
-  protected project<T = Api>(method: string, suffix: string, options: { body?: unknown; query?: Query; parse?: "json" | "text" | "response" } = {}): Promise<T> {
-    return this.http.request<T>({ method, path: `/platform/v1${suffix}`, ...options });
+  /** A call whose path is already complete. */
+  protected call<T = Api>(method: string, path: string, options: { body?: unknown; query?: Query; parse?: "json" | "text" | "response" } = {}): Promise<T> {
+    return this.http.request<T>({ method, path, ...options });
   }
 }
 
 /**
- * A kind of definition an environment holds (`flows`, `policies`, `webhooks`…): list, get, create, replace, remove.
+ * A kind of definition the instance holds (`flows`, `policies`, `webhooks`…): list, get, create, replace, remove.
  * A definition is addressed by its name
  * (inbound hooks: their slug).
  */
