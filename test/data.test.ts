@@ -154,6 +154,7 @@ test("first, single, count and exists use a page of one", async () => {
   assert.equal(await db.from("posts").count(), 42);
   assert.equal(await db.from("posts").eq("title", "none").exists(), false);
   assert.equal(sent(fake).get("per_page"), "1");
+  assert.deepEqual(fake.requests.filter((r) => r.query.get("count") === "true").length, 1);
   db.dispose();
 });
 
