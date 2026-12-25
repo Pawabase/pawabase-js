@@ -204,7 +204,8 @@ export interface Page<T> {
   page: number | null;
   per_page: number | null;
   /**
-   * How many records match for this caller. `null` when a per-row policy makes it unknowable
+   * How many records match for this caller. The server fills it on the last page, and on every page after
+   * `withTotal()`; otherwise it is `null`. It is always `null` when a per-row policy makes it unknowable
    * (and then pages can be short, or empty, with more behind them).
    */
   total: number | null;

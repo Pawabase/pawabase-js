@@ -52,6 +52,8 @@ interface State {
   paginate: boolean;
   /** An `in ()` with no values matches nothing: answered locally. */
   empty: boolean;
+  /** Ask the server for the total on every page. */
+  total: boolean;
 }
 
 function format(value: Scalar, op: FilterOp, column: string): string {
@@ -127,6 +129,7 @@ export class QueryBuilder<Row = AnyRow> implements PromiseLike<Page<Row>> {
       perPage: null,
       paginate: true,
       empty: false,
+      total: false,
     },
     private readonly options: QueryOptions = {},
   ) {}
@@ -271,6 +274,11 @@ export class QueryBuilder<Row = AnyRow> implements PromiseLike<Page<Row>> {
     return this.perPage(count);
   }
 
+  /** Fill `total` on every page. The server counts with a second query, so ask only when you show it. */
+  withTotal(total = true): QueryBuilder<Row> {
+    return this.with({ total });
+  }
+
   /** Abort or time-limit this query. */
   withOptions(options: QueryOptions): QueryBuilder<Row> {
     return this.with({}, options);
@@ -285,6 +293,7 @@ export class QueryBuilder<Row = AnyRow> implements PromiseLike<Page<Row>> {
     if (this.state.select) params["select"] = this.state.select.join(",");
     if (this.state.expand.length) params["expand"] = [...new Set(this.state.expand)].join(",");
     if (this.state.search) params["q"] = this.state.search;
+    if (this.state.total) params["count"] = "true";
     if (!this.state.paginate) params["paginate"] = "false";
     else {
       if (this.state.page !== 1) params["page"] = this.state.page;
@@ -335,7 +344,7 @@ export class QueryBuilder<Row = AnyRow> implements PromiseLike<Page<Row>> {
    * makes `total` unknowable); use {@link all} and count instead.
    */
   async count(): Promise<number> {
-    const page = await this.perPage(1).page(1).execute();
+    const page = await this.perPage(1).page(1).withTotal().execute();
     if (page.total === null) {
       throw new InvalidQueryError(
         `The server cannot count ${this.resource} for this caller: a per-row policy makes the total unknown. Fetch the rows with all() and count them.`,
@@ -367,7 +376,7 @@ export class QueryBuilder<Row = AnyRow> implements PromiseLike<Page<Row>> {
       if (page.total !== null) {
         if ((page.page ?? 1) * (page.per_page ?? 0) >= page.total) return;
       } else {
-        // Unknown total: a per-row policy filters after the page is read, so a short page proves nothing.
+        // Unknown total: more may follow, and with a per-row policy (it filters after the page is read) a short page proves nothing.
         empties = page.data.length === 0 ? empties + 1 : 0;
         if (empties >= stopAfterEmpty) return;
       }
