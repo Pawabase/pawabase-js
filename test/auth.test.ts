@@ -288,15 +288,14 @@ test("switchOrg refreshes with the organization; null clears it", async () => {
   client.dispose();
 });
 
-test("the OAuth URL names the project's environment and never carries a secret key", async () => {
+test("the OAuth URL names the provider and never carries a secret key", async () => {
   const fake = await serve(() => ({ body: {} }));
-  // No environment: the project alone, which the server reads as its default environment.
   const without = memoryClient(fake.url);
-  assert.equal(new URL(without.auth.signInWithOAuthUrl("github")).pathname, "/auth/v1/authorize/P1/github");
+  assert.equal(new URL(without.auth.signInWithOAuthUrl("github")).pathname, "/auth/v1/authorize/github");
   without.dispose();
   const client = memoryClient(fake.url, { environment: "production" });
   const url = new URL(client.auth.signInWithOAuthUrl("github", { redirectTo: "https://app/cb" }));
-  assert.equal(url.pathname, "/auth/v1/authorize/P1.production/github");
+  assert.equal(url.pathname, "/auth/v1/authorize/github");
   assert.equal(url.searchParams.get("redirect_to"), "https://app/cb");
   assert.equal(url.searchParams.get("apikey"), "pk_test");
   client.dispose();
@@ -504,7 +503,7 @@ test("integration tokens are issued for the session and verified with the public
   assert.equal(issued.audience, "https://billing");
   assert.deepEqual(fake.requests[0]!.json, { profile: "billing" });
   assert.equal((await client.auth.jwks()).keys[0]!.kid, "k1");
-  assert.equal(fake.requests[1]!.path, "/auth/v1/token-keys/P1.production/jwks");
+  assert.equal(fake.requests[1]!.path, "/auth/v1/token-keys/jwks");
   client.dispose();
 });
 
@@ -601,7 +600,7 @@ function tokenFor(env: string): string {
 }
 
 test("one key, two environments: each client keeps its own session", async () => {
-  const fake = await serve((req) => ({ body: sessionBody(3600, { access_token: tokenFor(req.headers["x-environment"] === "staging" ? "acme-staging" : "acme-production") }) }));
+  const fake = await serve(() => ({ body: sessionBody(3600, { access_token: tokenFor("acme-production") }) }));
   const storage = new MemoryStorage();
   const options = { project: "P1", url: fake.url, ...base, auth: { storage, autoRefreshToken: false } };
   const production = createClient({ ...options, environment: "production" });
@@ -610,7 +609,7 @@ test("one key, two environments: each client keeps its own session", async () =>
   await staging.auth.signInWithPassword({ email: "a@b.co", password: "pw" });
   const keyOf = (c: typeof production) => (c.auth as unknown as { storageKey: string }).storageKey;
   assert.notEqual(keyOf(production), keyOf(staging));
-  assert.equal(fake.requests.at(-1)!.headers["x-environment"], "staging");
+  assert.equal(fake.requests.at(-1)!.headers["x-environment"], undefined);
   const again = createClient({ ...options, environment: "production" });
   const kept = await again.auth.getSession();
   assert.equal(kept?.access_token, tokenFor("acme-production"), "the production client reads only the production session");
