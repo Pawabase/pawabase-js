@@ -56,7 +56,7 @@ test("admin ssoConnections speaks the server's field names", async () => {
   await a.ssoConnections.test("acme-okta");
   await a.ssoConnections.remove("acme-okta");
   const [create, update, check, remove] = fake.requests;
-  assert.equal(create!.path, "/platform/v1/envs/prod/auth/sso-connections");
+  assert.equal(create!.path, "/auth/v1/manage/sso-connections");
   assert.deepEqual(create!.json, {
     name: "acme-okta",
     type: "oidc",
@@ -68,6 +68,6 @@ test("admin ssoConnections speaks the server's field names", async () => {
   });
   assert.equal(update!.method, "PATCH");
   assert.deepEqual(update!.json, { enabled: true, trust_email: false, required: true });
-  assert.equal(check!.path, "/platform/v1/envs/prod/auth/sso-connections/acme-okta/test");
+  assert.equal(check!.path, "/auth/v1/manage/sso-connections/acme-okta/test");
   assert.equal(remove!.method, "DELETE");
 });

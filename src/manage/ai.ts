@@ -1,13 +1,11 @@
-import { Service, seg, type Api, type Body } from "./base.js";
+import { AI, Service, seg, type Api, type Body } from "./base.js";
 
 /**
  * The AI gateway of the environment: connect providers (OpenAI, Anthropic, Gemini, Mistral, Groq, or any OpenAI-compatible server), expose
  * models by name, try them, and read what they cost. Provider keys are sealed on arrival and never returned.
  */
 export class Ai extends Service {
-  protected override path(suffix = ""): string {
-    return super.path(`/ai${suffix}`);
-  }
+  protected override readonly prefix = AI;
 
   /** The kinds of provider that can be connected, with suggested models. */
   catalog(): Promise<Api> {

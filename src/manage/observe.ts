@@ -1,9 +1,10 @@
-import { Service, seg, type Api } from "./base.js";
+import { FLOWS, OPS, Service, seg, type Api } from "./base.js";
 
 type When = Date | string;
 const iso = (value?: When): string | undefined => (value instanceof Date ? value.toISOString() : value);
 
 export class Observability extends Service {
+  protected override readonly prefix = OPS;
   /** The environment at a glance: traffic, errors, latency, workers, storage. */
   overview(options: { range?: string } = {}): Promise<Api> {
     return this.get("/overview", options);
@@ -70,7 +71,7 @@ export class Observability extends Service {
 
   /** The project's background workers (not scoped to one environment). */
   workers(): Promise<Api> {
-    return this.project("GET", "/workers");
+    return this.call("GET", `${FLOWS}/workers`);
   }
 
   /** What the environment is running with. */
@@ -80,7 +81,7 @@ export class Observability extends Service {
 
   /** What the project has used against what its plan allows (not scoped to one environment). */
   capacity(): Promise<Api> {
-    return this.project("GET", "/capacity");
+    return this.get("/capacity");
   }
 
   /** Bytes received and sent over the last `minutes`, and the endpoints, callers and requests that moved the most. */
@@ -105,6 +106,7 @@ export interface AlarmInput {
 
 /** Alarms on a metric: when it crosses `threshold` for `breachesNeeded` checks in a row, `recipients` are mailed. */
 export class Alarms extends Service {
+  protected override readonly prefix = OPS;
   list(): Promise<Api> {
     return this.get("/alarms");
   }
@@ -158,6 +160,7 @@ export interface StatusComponent {
 
 /** The public status page and its incidents. */
 export class StatusPage extends Service {
+  protected override readonly prefix = OPS;
   page(): Promise<Api> {
     return this.get("/status-page");
   }
@@ -207,6 +210,7 @@ export interface AuditFilter {
 
 /** Service health, plan usage and the platform's own audit trail. */
 export class Health extends Service {
+  protected override readonly prefix = OPS;
   /** Each service (database, cache, queue, storage, mail…) with its state, latency and error rate. */
   services(): Promise<Api> {
     return this.get("/service-health");
@@ -218,16 +222,16 @@ export class Health extends Service {
   }
 
   retryPolicies(): Promise<Api> {
-    return this.project("GET", "/retry-policies");
+    return this.call("GET", `${FLOWS}/retry-policies`);
   }
 
   /** Management-plane changes: who did what, to what, when. */
   audit(filter: AuditFilter = {}): Promise<Api> {
-    return this.project("GET", "/audit", { query: { ...filter, since: iso(filter.since), until: iso(filter.until) } });
+    return this.get("/audit", { ...filter, since: iso(filter.since), until: iso(filter.until) });
   }
 
   /** The audit trail as a file's contents (`jsonl` or `csv`), for the same filters as {@link audit}. */
   exportAudit(filter: AuditFilter & { format?: "jsonl" | "csv" } = {}): Promise<string> {
-    return this.project<string>("GET", "/audit/export", { query: { ...filter, format: filter.format ?? "jsonl", since: iso(filter.since), until: iso(filter.until) }, parse: "text" });
+    return this.call<string>("GET", `${OPS}/audit/export`, { query: { ...filter, format: filter.format ?? "jsonl", since: iso(filter.since), until: iso(filter.until) }, parse: "text" });
   }
 }

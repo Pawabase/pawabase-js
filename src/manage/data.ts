@@ -1,4 +1,4 @@
-import { Definitions, Service, seg, type Api, type Body, type Query } from "./base.js";
+import { Definitions, FLOWS, PLATFORM, REST, Service, seg, type Api, type Body, type Query } from "./base.js";
 
 /**
  * Resources: the tables your API serves, with fields, relations, per-operation policies and indexes.
@@ -10,6 +10,7 @@ import { Definitions, Service, seg, type Api, type Body, type Query } from "./ba
  * ```
  */
 export class Resources extends Definitions {
+  protected override readonly prefix = REST;
   protected override readonly kind = "resources";
 
   /** Browse a resource's records as an operator (policies do not apply). Extra keys are passed as query parameters (`filter[field]`…). */
@@ -89,6 +90,7 @@ export class Resources extends Definitions {
 
 /** The whole database against its definitions. */
 export class Schema extends Service {
+  protected override readonly prefix = REST;
   /** Every resource's table against its definition. */
   overview(): Promise<Api> {
     return this.get("/schema");
@@ -102,23 +104,33 @@ export class Schema extends Service {
 
 /** Named access policies (conditions) that resources, buckets and channels refer to. */
 export class Policies extends Definitions {
+  protected override readonly prefix = PLATFORM;
   protected override readonly kind = "policies";
 }
 
 /** Reusable data shapes referred to by resource fields. */
 export class Schemas extends Definitions {
+  protected override readonly prefix = REST;
   protected override readonly kind = "schemas";
 }
 
 /** Custom HTTP routes under `/rest` that run a flow. */
 export class Routes extends Definitions {
+  protected override readonly prefix = FLOWS;
   protected override readonly kind = "routes";
 }
 
 /** The environment's database: tables, rows and the SQL console (one statement at a time; reads are read-only in the database itself). */
 export class Database extends Service {
+  protected override readonly prefix = REST;
+
   info(): Promise<Api> {
     return this.get("/database");
+  }
+
+  /** Which database this project is on (`postgres` or `sqlite`), what SQLite leaves out, and parts turned off. */
+  engine(): Promise<Api> {
+    return this.get("/database/engine");
   }
 
   /** A table's columns, indexes and foreign keys. */

@@ -1,17 +1,19 @@
-import { Service, seg, type Api, type Body } from "./base.js";
+import { MAIL, PLATFORM, Service, seg, type Api, type Body } from "./base.js";
 
 type When = Date | string;
 const iso = (value?: When): string | undefined => (value instanceof Date ? value.toISOString() : value);
 
 /** The environment's API keys: publishable (`pb_pk_…`, safe in apps) and secret (`pb_sk_…`, servers only). */
 export class Keys extends Service {
+  protected override readonly prefix = PLATFORM;
+
   list(): Promise<Api> {
     return this.get("/keys");
   }
 
   /** Every scope a key can hold, with what each allows (the choices for `create({ scopes })`). */
   scopes(): Promise<Api> {
-    return this.project("GET", "/key-scopes");
+    return this.call("GET", `${PLATFORM}/key-scopes`);
   }
 
   /**
@@ -41,6 +43,7 @@ export class Keys extends Service {
 
 /** Secrets flows read (`ctx.runtime.secret(name)`). Values are never returned. */
 export class Secrets extends Service {
+  protected override readonly prefix = MAIL;
   list(): Promise<Api> {
     return this.get("/secrets");
   }
@@ -71,6 +74,7 @@ export class Secrets extends Service {
 
 /** Custom domains the environment answers on, proved with a DNS record. */
 export class Domains extends Service {
+  protected override readonly prefix = MAIL;
   list(): Promise<Api> {
     return this.get("/domains");
   }

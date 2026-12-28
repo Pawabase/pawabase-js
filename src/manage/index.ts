@@ -5,10 +5,9 @@
  * import { createClient } from "@pawabase/client";
  * import { manage } from "@pawabase/client/manage";
  *
- * const pawabase = createClient({ url, project, apiKey: "pb_sk_…", environment: "production" });
+ * const pawabase = createClient({ url, project, apiKey: "pb_sk_…" });
  * const m = manage(pawabase);
  * await m.secrets.set("STRIPE_KEY", "sk_live_…");
- * await manage(pawabase, "staging").flows.list();     // the same API for another environment the key may manage
  * ```
  */
 import type { PawabaseClient } from "../client.js";
@@ -20,7 +19,7 @@ import { Ai } from "./ai.js";
 import { Events, Flows, InboundHooks, Jobs, Schedules, Subscriptions, Webhooks } from "./automation.js";
 import { Database, Policies, Resources, Routes, Schema, Schemas } from "./data.js";
 import { Buckets, Cache } from "./files.js";
-import { Backups, Environments, Versions } from "./lifecycle.js";
+import { Environments } from "./lifecycle.js";
 import { Mail, MailTemplates } from "./mail.js";
 import { Alarms, Health, Observability, StatusPage } from "./observe.js";
 import { Dashboards, RealtimeChannels } from "./realtime.js";
@@ -66,8 +65,6 @@ export class Manage {
   readonly connections: Connections;
   // lifecycle
   readonly environments: Environments;
-  readonly versions: Versions;
-  readonly backups: Backups;
 
   constructor(
     private readonly client: PawabaseClient<any>,
@@ -106,8 +103,6 @@ export class Manage {
     this.knowledgeBases = new KnowledgeBases(http, environment);
     this.connections = new Connections(http, environment);
     this.environments = new Environments(http, environment);
-    this.versions = new Versions(http, environment);
-    this.backups = new Backups(http, environment);
   }
 
   /** The same services for another environment the key may manage. */

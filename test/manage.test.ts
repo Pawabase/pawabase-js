@@ -11,7 +11,12 @@ after(async () => {
   await closeAll();
 });
 
-const BASE = "/platform/v1/envs/production";
+const FLOWS = "/flows/v1/manage";
+const AUTH = "/auth/v1/manage";
+const OPS = "/ops/v1/manage";
+const REALTIME = "/realtime/v1/manage";
+const PLATFORM = "/platform/v1";
+const STUDIO = "/studio/v1/manage";
 
 async function secret() {
   const fake = await serve(() => ({ status: 200, body: { data: [] } }));
@@ -34,13 +39,13 @@ test("the management plane needs a secret key and an environment", async () => {
 test("definitions use names and encoded paths", async () => {
   const { m, last } = await secret();
   await m.flows.list();
-  assert.equal(last().path, `${BASE}/flows`);
+  assert.equal(last().path, `${FLOWS}/flows`);
   await m.flows.replace("a b", { name: "a b" });
   assert.equal(last().method, "PUT");
-  assert.equal(last().path, `${BASE}/flows/a%20b`);
-  await m.withEnvironment("staging").policies.remove("p");
+  assert.equal(last().path, `${FLOWS}/flows/a%20b`);
+  await m.policies.remove("p");
   assert.equal(last().method, "DELETE");
-  assert.equal(last().path, "/platform/v1/envs/staging/policies/p");
+  assert.equal(last().path, `${PLATFORM}/policies/p`);
 });
 
 test("keys and secrets send the bodies the server reads", async () => {
@@ -48,7 +53,7 @@ test("keys and secrets send the bodies the server reads", async () => {
   await m.keys.create("ci", { role: "secret", scopes: ["functions:invoke"], allowedIps: ["10.0.0.0/8"] });
   assert.deepEqual(last().json, { name: "ci", role: "secret", scopes: ["functions:invoke"], allowed_ips: ["10.0.0.0/8"], allowed_routes: [] });
   await m.keys.rotate("k1", { graceHours: 2 });
-  assert.equal(last().path, `${BASE}/keys/k1/rotate`);
+  assert.equal(last().path, `${PLATFORM}/keys/k1/rotate`);
   assert.deepEqual(last().json, { grace_hours: 2 });
   await m.secrets.set("STRIPE_KEY", "v", { rotateEveryDays: 30 });
   assert.equal(last().method, "PUT");
@@ -62,42 +67,33 @@ test("jobs, cache and observability match the server's models", async () => {
   await m.cache.invalidate({ tags: ["resource:posts"] });
   assert.deepEqual(last().json, { tags: ["resource:posts"], resources: [] });
   await m.observability.logs({ q: "timeout", minutes: 15 });
-  assert.equal(last().path, `${BASE}/logs`);
+  assert.equal(last().path, `${OPS}/logs`);
   assert.equal(last().query.get("q"), "timeout");
   assert.equal(last().query.get("limit"), "200");
   await m.observability.metricSeries("errors", { comparePrevious: true });
   assert.equal(last().query.get("compare"), "previous");
   await m.alarms.history();
-  assert.equal(last().path, `${BASE}/alarm-events`);
+  assert.equal(last().path, `${OPS}/alarm-events`);
   await m.health.audit({ actor: "ada" });
-  assert.equal(last().path, "/platform/v1/audit");
+  assert.equal(last().path, `${OPS}/audit`);
   assert.equal(last().query.get("actor"), "ada");
 });
 
-test("lifecycle calls are project-wide or environment-scoped", async () => {
+test("code calls use the studio manage prefix", async () => {
   const { m, last } = await secret();
-  await m.environments.list();
-  assert.equal(last().path, "/platform/v1/envs");
-  await m.environments.update("staging", { settings: { a: 1 } });
-  assert.equal(last().method, "PATCH");
-  assert.equal(last().path, "/platform/v1/envs/staging");
-  assert.deepEqual(last().json, { settings: { a: 1 } });
-  await m.environments.promote("staging", { include: ["flows"] });
-  assert.deepEqual(last().json, { to: "staging", include: ["flows"], dry_run: false });
-  await m.backups.restoreSnapshot("s1", { strategy: "replace", confirm: "production" });
-  assert.equal(last().path, `${BASE}/snapshots/s1/restore`);
-  assert.equal(last().json.confirm, "production");
-  assert.equal(last().json.safety_snapshot, true);
-  await m.backups.restore({ format: "pawabase.backup" }, { strategy: "replace", confirm: "production" });
-  assert.equal(last().path, `${BASE}/restore`);
-  assert.equal("safety_snapshot" in (last().json as object), false, "left out, the server decides (yes for replace)");
-  await m.backups.restore({ format: "pawabase.backup" }, { safetySnapshot: false });
-  assert.equal(last().json.safety_snapshot, false);
-  await m.versions.release("v2", "staging", { notes: "n" });
-  assert.equal(last().path, `${BASE}/versions`);
-  assert.deepEqual(last().json, { name: "v2", from_env: "staging", notes: "n" });
-  await m.versions.retire("v2");
-  assert.equal(last().path, `${BASE}/versions/v2/retire`);
+  await m.environments.code();
+  assert.equal(last().path, `${STUDIO}/code`);
+  await m.environments.planCode({ "app.pwa": "x" }, { variables: { SITE: "https://x" } });
+  assert.equal(last().path, `${STUDIO}/code/plan`);
+  assert.deepEqual(last().json, { files: { "app.pwa": "x" }, variables: { SITE: "https://x" } });
+  await m.environments.deployCode({ "app.pwa": "x" }, { revision: "r1" });
+  assert.equal(last().path, `${STUDIO}/code/deploy`);
+  await m.environments.checkApp({ "app.pwa": "x" });
+  assert.equal(last().path, `${STUDIO}/code/check`);
+  await m.environments.installApp({ "app.pwa": "x" });
+  assert.equal(last().path, `${STUDIO}/code/install`);
+  await m.environments.reloadCode();
+  assert.equal(last().path, `${STUDIO}/code/reload`);
 });
 
 test("user administration is scoped to the environment", async () => {
@@ -106,7 +102,7 @@ test("user administration is scoped to the environment", async () => {
   const last = () => fake.requests[fake.requests.length - 1]!;
   await a.users.update("u1", { disabled: true });
   assert.equal(last().method, "PATCH");
-  assert.equal(last().path, `${BASE}/auth/users/u1`);
+  assert.equal(last().path, `${AUTH}/users/u1`);
   assert.deepEqual(last().json, { disabled: true });
   await a.users.create({ email: "a@b.io", password: "pw", roles: ["editor"] });
   assert.deepEqual(last().json.roles, ["editor"]);
@@ -116,24 +112,24 @@ test("user administration is scoped to the environment", async () => {
   assert.deepEqual(last().json, { permissions: ["posts:write"] });
   await a.roles.define("editor", ["posts:*"]);
   assert.equal(last().method, "PUT");
-  assert.equal(last().path, `${BASE}/auth/roles`);
+  assert.equal(last().path, `${AUTH}/roles`);
   await a.orgs.addMember("acme", { email: "a@b.io", role: "admin" });
-  assert.equal(last().path, `${BASE}/auth/orgs/acme/members`);
-  await a.withEnvironment("staging").users.search({ status: "locked" });
-  assert.equal(last().path, "/platform/v1/envs/staging/auth/users");
+  assert.equal(last().path, `${AUTH}/orgs/acme/members`);
+  await a.users.search({ status: "locked" });
+  assert.equal(last().path, `${AUTH}/users`);
   assert.equal(last().query.get("status"), "locked");
 });
 
 test("realtime channel rules", async () => {
   const { m, last } = await secret();
   await m.realtimeChannels.list();
-  assert.equal(last().path, `${BASE}/realtime-channels`);
+  assert.equal(last().path, `${REALTIME}/realtime-channels`);
   await m.realtimeChannels.create("chat:*", { kind: "presence", publish: "signed_in", history: 100, messageSizeLimit: 4096 });
   assert.equal(last().method, "POST");
   assert.deepEqual(last().json, { pattern: "chat:*", kind: "presence", publish: "signed_in", history: 100, message_size_limit: 4096 });
   await m.realtimeChannels.update("c1", { history: 10, presence: false });
   assert.equal(last().method, "PATCH");
-  assert.equal(last().path, `${BASE}/realtime-channels/c1`);
+  assert.equal(last().path, `${REALTIME}/realtime-channels/c1`);
   assert.deepEqual(last().json, { history: 10, presence: false });
   await m.realtimeChannels.remove("c1");
   assert.equal(last().method, "DELETE");
@@ -142,14 +138,14 @@ test("realtime channel rules", async () => {
 test("dashboards", async () => {
   const { m, last } = await secret();
   await m.dashboards.create("sales", { definition: { pages: [{ title: "Sales" }] }, title: "Sales" });
-  assert.equal(last().path, `${BASE}/dashboards`);
+  assert.equal(last().path, `${OPS}/dashboards`);
   assert.deepEqual(last().json, { name: "sales", title: "Sales", description: "", definition: { pages: [{ title: "Sales" }] }, enabled: true });
   await m.dashboards.update("d1", { enabled: false });
   assert.equal(last().method, "PATCH");
   assert.deepEqual(last().json, { enabled: false });
   await m.dashboards.publish("d1", { public: true, publishableKey: "pb_pk_12345678" });
   assert.equal(last().method, "PUT");
-  assert.equal(last().path, `${BASE}/dashboards/d1/publish`);
+  assert.equal(last().path, `${OPS}/dashboards/d1/publish`);
   assert.deepEqual(last().json, { public: true, publishable_key: "pb_pk_12345678" });
   await m.dashboards.publish("d1", { public: false });
   assert.deepEqual(last().json, { public: false });
@@ -164,7 +160,7 @@ test("key scopes and token profile previews", async () => {
   assert.equal(last().path, "/platform/v1/key-scopes");
   await admin(client).insight.previewTokenProfile({ name: "billing" }, "u1", { org: "acme" });
   assert.equal(last().method, "POST");
-  assert.equal(last().path, `${BASE}/auth/token-profiles/preview`);
+  assert.equal(last().path, `${AUTH}/token-profiles/preview`);
   assert.deepEqual(last().json, { profile: { name: "billing" }, user_id: "u1", org: "acme" });
 });
 
@@ -174,19 +170,19 @@ test("activity, the timeline and privacy requests", async () => {
   const last = () => fake.requests[fake.requests.length - 1]!;
   await a.users.activity("u1", { weeks: 10 });
   assert.equal(last().method, "GET");
-  assert.equal(last().path, `${BASE}/auth/users/u1/activity`);
+  assert.equal(last().path, `${AUTH}/users/u1/activity`);
   assert.match(last().url ?? last().path, /weeks=10|activity/);
   await a.users.timeline("u1", { type: "account", before: "2026-10-30T10:00:00+00:00" });
-  assert.equal(last().path, `${BASE}/auth/users/u1/timeline`);
+  assert.equal(last().path, `${AUTH}/users/u1/timeline`);
   await a.users.exportData("u1");
   assert.equal(last().method, "POST");
-  assert.equal(last().path, `${BASE}/auth/users/u1/privacy/export`);
+  assert.equal(last().path, `${AUTH}/users/u1/privacy/export`);
   await a.users.eraseData("u1", "a@b.io");
-  assert.equal(last().path, `${BASE}/auth/users/u1/privacy/erase`);
+  assert.equal(last().path, `${AUTH}/users/u1/privacy/erase`);
   assert.deepEqual(last().json, { confirm: "a@b.io" });
   await a.privacy.requests({ limit: 5 });
   assert.equal(last().method, "GET");
-  assert.equal(last().path, `${BASE}/auth/privacy/requests`);
+  assert.equal(last().path, `${AUTH}/privacy/requests`);
   assert.equal(a.withEnvironment("staging").privacy.environment, "staging");
 });
 
@@ -196,16 +192,16 @@ test("machine administration creates machines and keys under the environment", a
   const last = () => fake.requests[fake.requests.length - 1]!;
   await a.machines.create({ name: "report-bot", kind: "agent", roles: ["reader"], appMetadata: { team: "ops" } });
   assert.equal(last().method, "POST");
-  assert.equal(last().path, `${BASE}/auth/machines`);
+  assert.equal(last().path, `${AUTH}/machines`);
   assert.deepEqual(last().json, { name: "report-bot", kind: "agent", roles: ["reader"], app_metadata: { team: "ops" } });
   await a.machines.disable("m1");
   assert.equal(last().method, "PATCH");
-  assert.equal(last().path, `${BASE}/auth/machines/m1`);
+  assert.equal(last().path, `${AUTH}/machines/m1`);
   assert.deepEqual(last().json, { disabled: true });
   await a.machines.createKey("m1", { name: "prod", scopes: ["orders:*"], expiresInDays: 30 });
-  assert.equal(last().path, `${BASE}/auth/machines/m1/keys`);
+  assert.equal(last().path, `${AUTH}/machines/m1/keys`);
   assert.deepEqual(last().json, { name: "prod", scopes: ["orders:*"], expires_in_days: 30 });
   await a.machines.revokeKey("m1", "k1");
   assert.equal(last().method, "DELETE");
-  assert.equal(last().path, `${BASE}/auth/machines/m1/keys/k1`);
+  assert.equal(last().path, `${AUTH}/machines/m1/keys/k1`);
 });

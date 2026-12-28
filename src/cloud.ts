@@ -5,7 +5,7 @@
  *
  * - {@link PawabaseOAuth} is **your registered app** (its client id and secret). It sends people to Pawabase to approve a connection, trades
  *   the code for tokens, keeps them fresh and ends the connection.
- * - {@link PawabaseCloud} is **one connection**: a token for one organization. It calls the Management API: projects, marketplace apps,
+ * - {@link PawabaseCloud} is **one connection**: a token for one organization. It calls the Management API: projects,
  *   API keys, and everything Studio can do inside a project.
  *
  * ```ts
@@ -351,18 +351,6 @@ export interface WhoAmI {
   app: { name: string; client_id: string } | null;
 }
 
-export interface MarketplaceApp {
-  slug: string;
-  name: string;
-  tagline: string;
-  category: string;
-  version: string;
-  publisher: string;
-  counts: Record<string, number>;
-  requires: string[];
-  [more: string]: unknown;
-}
-
 export interface ApiKey {
   id: string;
   name: string;
@@ -387,10 +375,16 @@ export interface CreateProjectInput {
   region?: string;
   /** For a dedicated project: nano, micro, small, medium, large, xlarge, 2xlarge … 5xlarge, or standard (the default). Only the sizes the region offers. */
   size?: string;
-  /** A marketplace app's slug: it is installed as soon as the project is running. */
-  app?: string;
-  /** Values for the app's variables. */
-  values?: Record<string, string>;
+  /** Starting setup: `database`, `origins`, `rate_per_minute`, `log_days`, `signups`, `auto_updates`, `disk_gb`. */
+  options?: {
+    database?: "postgres" | "sqlite";
+    origins?: string[];
+    rate_per_minute?: number;
+    log_days?: 3 | 7 | 14 | 30;
+    signups?: boolean;
+    auto_updates?: boolean;
+    disk_gb?: number;
+  };
 }
 
 export interface CreateProjectOptions {
@@ -451,7 +445,6 @@ export interface WaitOptions {
 export class PawabaseCloud {
   readonly organizations: Organizations;
   readonly projects: Projects;
-  readonly marketplace: Marketplace;
   readonly baseUrl: string;
   /** @internal */
   readonly getToken: () => string | Promise<string>;
@@ -466,7 +459,6 @@ export class PawabaseCloud {
     this.timeout = options.timeout ?? 130_000;
     this.organizations = new Organizations(this);
     this.projects = new Projects(this);
-    this.marketplace = new Marketplace(this);
   }
 
   /** What this token is: its organization, role, scopes, and who or what it acts for. Needs no scope. Call it right after connecting. */
@@ -581,22 +573,10 @@ class Projects {
     return this.c.request("POST", `/projects/${encodeURIComponent(ref)}/claim`);
   }
 
-  /** Install a marketplace app into an existing, empty project. Poll `get(ref)` and read `app.state`, or use {@link waitForApp}. */
-  installApp(ref: string, app: string, values?: Record<string, string>): Promise<{ project: Project; app: ProjectApp }> {
-    return this.c.request("POST", `/projects/${encodeURIComponent(ref)}/apps`, { body: { app, ...(values ? { values } : {}) } });
-  }
-
   /** Wait until a new project is `running`. Throws if it ends up `failed` or `paused`, or if the wait runs out. */
   async waitUntilRunning(ref: string, options: WaitOptions = {}): Promise<Project> {
     return this.until(ref, (p) => p.state !== "creating", options, (p) => {
       if (p.state !== "running") throw new Error(`Project ${ref} ended up ${p.state}${p.failure ? `: ${p.failure.reason}` : ""}`);
-    });
-  }
-
-  /** Wait until the project's marketplace app is `installed`. Throws with the reason if it `failed`. */
-  async waitForApp(ref: string, options: WaitOptions = {}): Promise<Project> {
-    return this.until(ref, (p) => p.app?.state === "installed" || p.app?.state === "failed", options, (p) => {
-      if (p.app?.state === "failed") throw new Error(`The app failed to install: ${p.app.error ?? "no reason given"}`);
     });
   }
 
@@ -627,18 +607,6 @@ class Projects {
       if (options.signal?.aborted) throw new Error("Waiting was cancelled");
       await new Promise((resolve) => setTimeout(resolve, interval));
     }
-  }
-}
-
-class Marketplace {
-  constructor(private readonly c: PawabaseCloud) {}
-  /** Every ready-made app. Scope `projects:read`. */
-  list(): Promise<MarketplaceApp[]> {
-    return this.c.request("GET", "/marketplace");
-  }
-  /** One app in full, including the variables it asks for. */
-  get(slug: string): Promise<MarketplaceApp & { variables?: { name: string; description?: string; default?: string }[] }> {
-    return this.c.request("GET", `/marketplace/${encodeURIComponent(slug)}`);
   }
 }
 

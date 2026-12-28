@@ -1,7 +1,8 @@
-import { Definitions, Service, seg, type Api, type Body } from "./base.js";
+import { Definitions, MAIL, Service, seg, type Api, type Body } from "./base.js";
 
 /** Templates (subject, HTML, text) for the mail flows and sign-in send. */
 export class MailTemplates extends Definitions {
+  protected override readonly prefix = MAIL;
   protected override readonly kind = "mail-templates";
 
   /** Rename a template, keeping its versions. */
@@ -11,6 +12,7 @@ export class MailTemplates extends Definitions {
 }
 
 export class Mail extends Service {
+  protected override readonly prefix = MAIL;
   /** The brand kit the template editor uses: brand styles, palettes, reusable blocks and folders. */
   kit(): Promise<Api> {
     return this.get("/mail/kit");
@@ -51,6 +53,11 @@ export class Mail extends Service {
   /** Totals by status, a daily series and recent errors over `days` (1 to 365, default 30). */
   stats(options: { days?: number } = {}): Promise<Api> {
     return this.get("/mail/stats", options);
+  }
+
+  /** What became of the mail of the last `minutes`. */
+  insights(options: { minutes?: number } = {}): Promise<Api> {
+    return this.get("/mail/insights", { minutes: options.minutes ?? 60 });
   }
 
   /** How often each template was sent, and which flows send it. */

@@ -1,4 +1,4 @@
-import { Definitions, Service, seg, type Api, type Body, type Query } from "./base.js";
+import { AI, Definitions, Service, seg, type Api, type Body, type Query } from "./base.js";
 
 /**
  * Agents: a model with instructions, tools and knowledge, run on the server with approvals, limits and threads.
@@ -9,6 +9,7 @@ import { Definitions, Service, seg, type Api, type Body, type Query } from "./ba
  * ```
  */
 export class Agents extends Definitions {
+  protected override readonly prefix = AI;
   protected override readonly kind = "agents";
 
   /** Run an agent as the studio would. `thread` carries a conversation on; `background` returns before it finishes. */
@@ -19,6 +20,7 @@ export class Agents extends Definitions {
 
 /** Agent runs: what each did, step by step, and the ones waiting for someone to approve a tool call. */
 export class AgentRuns extends Service {
+  protected override readonly prefix = AI;
   /** Newest first. Filter by `agent`, `status` or `thread`. */
   list(options: { agent?: string; status?: string; thread?: string; limit?: number; offset?: number } = {}): Promise<Api> {
     return this.get("/agent-runs", options as Query);
@@ -45,6 +47,7 @@ export class AgentRuns extends Service {
 
 /** Knowledge bases: documents split and embedded so agents can search them by meaning and by words. */
 export class KnowledgeBases extends Definitions {
+  protected override readonly prefix = AI;
   protected override readonly kind = "knowledge-bases";
 
   documents(name: string, options: { limit?: number; offset?: number } = {}): Promise<Api> {
@@ -87,6 +90,7 @@ export class KnowledgeBases extends Definitions {
 
 /** Connections: stored access to outside services (MCP servers, Notion, web search) that agents use as tools. The secret is sealed on arrival. */
 export class Connections extends Definitions {
+  protected override readonly prefix = AI;
   protected override readonly kind = "connections";
 
   /** Call the service with the stored key and say what was found, or why it could not be reached. */

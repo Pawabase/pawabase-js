@@ -137,18 +137,16 @@ test("create, then wait until the project is running", async () => {
     return json({ ref: "p1", state: ++polls < 3 ? "creating" : "running", default_environment: "acme-p1-development" });
   });
   const cloud = new PawabaseCloud({ token: "t", fetch: f.fetch });
-  const made = await cloud.projects.create({ name: "Portal", app: "bookings", values: { SITE_URL: "https://x.example" } });
-  assert.deepEqual(JSON.parse(f.calls[0]!.body), { name: "Portal", app: "bookings", values: { SITE_URL: "https://x.example" } });
+  const made = await cloud.projects.create({ name: "Portal", options: { database: "sqlite", signups: false } });
+  assert.deepEqual(JSON.parse(f.calls[0]!.body), { name: "Portal", options: { database: "sqlite", signups: false } });
   const ready = await cloud.projects.waitUntilRunning(made.ref, { interval: 1 });
   assert.equal(ready.default_environment, "acme-p1-development");
   assert.equal(polls, 3);
 });
 
-test("waiting throws when the project fails or an app fails to install", async () => {
+test("waiting throws when the project fails", async () => {
   const failed = new PawabaseCloud({ token: "t", fetch: fake(() => json({ ref: "p1", state: "failed" })).fetch });
   await assert.rejects(failed.projects.waitUntilRunning("p1", { interval: 1 }), /ended up failed/);
-  const app = new PawabaseCloud({ token: "t", fetch: fake(() => json({ ref: "p1", state: "running", app: { slug: "crm", state: "failed", error: "not empty" } })).fetch });
-  await assert.rejects(app.projects.waitForApp("p1", { interval: 1 }), /not empty/);
 });
 
 test("createKey maps the options to the API's fields and returns the key once", async () => {

@@ -5,7 +5,7 @@ import { CaptchaClient } from "./captcha.js";
 import { ResourceClient, type AnyRow, type ResourceTypes } from "./data.js";
 import { ConfigError } from "./errors.js";
 import { StorageClient } from "./files.js";
-import { FlowsClient, RoutesClient } from "./functions.js";
+import { FlowsClient, FunctionsClient, RoutesClient } from "./functions.js";
 import { HttpClient, type FetchLike, type Hooks, type RetryOptions, type TokenProvider } from "./http.js";
 import { RealtimeClient, type RealtimeOptions } from "./realtime.js";
 import { MemoryStorage } from "./session-store.js";
@@ -23,8 +23,8 @@ export interface ClientOptions {
   url: string;
   /** A key of the project: `pb_pk_…` (publishable, safe in a browser) or `pb_sk_…` (secret, servers only). */
   apiKey: string;
-  /** The project's id (Studio → Overview → Connect). Every request names it, and the key must belong to it. */
-  project: string;
+  /** @deprecated Not needed: a server is one project, and the key is enough. Accepted so older code keeps working; never sent. */
+  project?: string;
   /**
    * The environment, by its name in the project: `development`, `production`, a preview's name. Leave it out to use the
    * project's default environment (or the key's only one, when the key is limited to one).
@@ -77,6 +77,8 @@ export class PawabaseClient<DB extends DatabaseShape = Untyped> {
   readonly storage: StorageClient;
   /** The AI gateway: chat and embedding models. */
   readonly ai: AiClient;
+  /** Your functions: `/functions/v1`. */
+  readonly functions: FunctionsClient;
   /** Flows with a pathless HTTP trigger: `/flows/v1`. */
   readonly flows: FlowsClient;
   /** Custom routes: `/rest/v1/<path>`. */
@@ -100,9 +102,6 @@ export class PawabaseClient<DB extends DatabaseShape = Untyped> {
     if (origin.protocol !== "http:" && origin.protocol !== "https:") {
       throw new ConfigError("The `url` must start with http:// or https://.");
     }
-    if (!options.project || typeof options.project !== "string") {
-      throw new ConfigError("Pass `project`: your project's id, from Studio → Overview → Connect.");
-    }
     if (isSecretKey(options.apiKey) && isBrowser() && !options.dangerouslyAllowBrowser) {
       throw new ConfigError(
         "A secret key (pb_sk_…) must never run in a browser: it bypasses every policy and anyone can read it. Use a publishable key (pb_pk_…) here, or set `dangerouslyAllowBrowser`.",
@@ -118,8 +117,6 @@ export class PawabaseClient<DB extends DatabaseShape = Untyped> {
       apiKey: options.apiKey,
       fetch: fetchImpl,
       headers: {
-        ...(options.project ? { "x-project-id": options.project } : {}),
-        ...(options.environment ? { "x-environment": options.environment } : {}),
         ...options.headers,
       },
       timeoutMs: options.timeoutMs ?? 30_000,
@@ -139,6 +136,7 @@ export class PawabaseClient<DB extends DatabaseShape = Untyped> {
     this.captcha = new CaptchaClient(this.http, options.auth?.captcha);
     this.bachs = new BachsClient(this.http);
     this.ai = new AiClient(this.http);
+    this.functions = new FunctionsClient(this.http);
     this.flows = new FlowsClient(this.http);
     this.routes = new RoutesClient(this.http);
     this.realtime = new RealtimeClient(this.http, stateless ? null : this.auth, {

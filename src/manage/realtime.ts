@@ -1,4 +1,4 @@
-import { type Api, Service, seg } from "./base.js";
+import { type Api, OPS, REALTIME, Service, seg } from "./base.js";
 
 export type ChannelKind = "public" | "private" | "presence" | "protected" | "ephemeral" | "durable";
 
@@ -37,6 +37,7 @@ const wire = (rule: ChannelRule): Record<string, unknown> => {
 
 /** Durable channel rules: a channel name pattern (`chat:*`), its kind, who may subscribe and publish, presence, history and limits. */
 export class RealtimeChannels extends Service {
+  protected override readonly prefix = REALTIME;
   list(): Promise<Api> {
     return this.get("/realtime-channels");
   }
@@ -57,6 +58,7 @@ export class RealtimeChannels extends Service {
 
 /** Dashboards: read-only boards over your data, defined as JSON, optionally published at a public address. */
 export class Dashboards extends Service {
+  protected override readonly prefix = OPS;
   list(): Promise<Api> {
     return this.get("/dashboards");
   }
