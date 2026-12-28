@@ -10,7 +10,7 @@ Usage:
 
 Options:
   --url, -u       The gateway origin             (env PAWABASE_URL)
-  --project, -p   The project's id (or PAWABASE_PROJECT)
+  --project, -p   Not needed; accepted and ignored
   --api-key, -k   An API key, sent as 'apikey'   (env PAWABASE_API_KEY)
   --file, -f      Read the OpenAPI document from a file instead of the gateway
   --out, -o       Where to write the types. Default: pawabase.types.ts. '-' prints them.
@@ -59,7 +59,7 @@ async function main(): Promise<number> {
     }
     const base = url.replace(/\/+$/, "");
     const endpoint = apiKey ? `${base}/rest/v1/openapi.json` : `${base}/docs/v1/openapi.json`;
-    const headers: Record<string, string> = apiKey ? { apikey: apiKey, ...(project ? { "x-project-id": project } : {}) } : {};
+    const headers: Record<string, string> = apiKey ? { apikey: apiKey } : {};
     const response = await fetch(endpoint, { headers });
     if (!response.ok) {
       console.error(

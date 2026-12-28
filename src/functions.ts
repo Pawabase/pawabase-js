@@ -80,3 +80,54 @@ export class RoutesClient {
     return this.call<T>("DELETE", path, options);
   }
 }
+
+export interface FunctionCallOptions extends CallOptions {
+  /** Default `POST`. With `GET` or `HEAD` the body is left out. */
+  method?: string;
+  /** What comes after the function's name: `"orders/42"` is `/functions/v1/<name>/orders/42`. */
+  path?: string;
+  query?: Record<string, QueryValue>;
+}
+
+export interface QueueOptions extends CallOptions {
+  /** Seconds to wait before it runs, up to 30 days. */
+  delay?: number;
+  /** With the same key it is queued once. */
+  key?: string;
+}
+
+/** Your functions, at `/functions/v1/<name>`. The signed-in person's token goes along. */
+export class FunctionsClient {
+  constructor(private readonly http: HttpClient) {}
+
+  private address(name: string, path?: string): string {
+    return `/functions/v1/${encodePath(name)}${path ? `/${encodePath(path.replace(/^\/+/, ""))}` : ""}`;
+  }
+
+  /** Call a function and return its answer. An answer that is not a success throws an `ApiError`. */
+  call<T = unknown>(name: string, body?: unknown, options: FunctionCallOptions = {}): Promise<T> {
+    const method = (options.method ?? "POST").toUpperCase();
+    return this.http.request<T>({
+      method,
+      path: this.address(name, options.path),
+      ...(options.query ? { query: options.query } : {}),
+      ...(body !== undefined && method !== "GET" && method !== "HEAD" ? { body } : {}),
+      ...pass(options),
+    });
+  }
+
+  /** Run a function in the background. Returns at once with the id of the run. */
+  queue(name: string, body?: unknown, options: QueueOptions = {}): Promise<{ id: string; already?: boolean }> {
+    return this.http.request({
+      method: "POST",
+      path: this.address(name),
+      query: {
+        queue: 1,
+        ...(options.delay !== undefined ? { delay: options.delay } : {}),
+        ...(options.key !== undefined ? { key: options.key } : {}),
+      },
+      ...(body !== undefined ? { body } : {}),
+      ...pass(options),
+    });
+  }
+}
