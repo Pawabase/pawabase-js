@@ -15,7 +15,7 @@ test("fileUrl is the keyless gateway address, with image options", () => {
   const url = new URL(db.storage.from("avatars").fileUrl("me.png", { width: 96, fit: "cover", format: "auto" }));
   assert.equal(url.searchParams.get("width"), "96");
   assert.equal(url.searchParams.get("fit"), "cover");
-  assert.throws(() => createClient({ url: "https://x", apiKey: "pk" } as never), (error: unknown) => error instanceof ConfigError && /Pass `project`/.test((error as Error).message));
+  assert.ok(createClient({ url: "https://x", apiKey: "pk" })); // a server is one project: the key is enough
   db.dispose();
 });
 

@@ -17,7 +17,6 @@ import { createClient } from "@pawabase/client";
 
 const pawabase = createClient({
   url: "https://api.example.com",       // your gateway
-  project: "01JC4…",                    // your project's id (Studio → Overview → Connect)
   apiKey: "pb_pk_…",                    // a publishable key of the project
 });
 
@@ -37,7 +36,7 @@ const { data, total } = await pawabase
 
 ## Keys
 
-A key belongs to a project. One instance is one project. Every request carries the key in the `apikey` header and the project in `x-project-id`.
+A key belongs to a project. One instance is one project. Every request carries the key in the `apikey` header. You do not need to name a project.
 A signed-in user's token goes in `Authorization` automatically.
 
 `withEnvironment` is kept so older callers still compile; the instance no longer has several environments:
@@ -149,7 +148,7 @@ with a secret key.
 **Social sign-in** needs the `environment` in the options, because the provider URL names it (a publishable key only: a secret key is refused):
 
 ```ts
-const pawabase = createClient({ url, project, apiKey, environment: "production" });
+const pawabase = createClient({ url, apiKey, environment: "production" });
 pawabase.auth.signInWithOAuth("github", { redirectTo: location.origin });  // redirects
 // On return, the tokens in the URL fragment are picked up automatically (detectSessionInUrl).
 ```
@@ -234,7 +233,7 @@ import { createClient } from "@pawabase/client";
 import { manage } from "@pawabase/client/manage";
 import { admin } from "@pawabase/client/admin";
 
-const pawabase = createClient({ url, project, apiKey: process.env.PAWABASE_SECRET_KEY! });
+const pawabase = createClient({ url, apiKey: process.env.PAWABASE_SECRET_KEY! });
 const m = manage(pawabase);
 
 await m.secrets.set("STRIPE_KEY", "sk_live_…");
@@ -348,7 +347,7 @@ const asUser = pawabase.asUser(tokenFromTheRequest);
 await asUser.from("tasks").all();
 
 // A server acting as itself, bypassing policies.
-const server = createClient({ url, project, apiKey: process.env.PAWABASE_SECRET_KEY! });
+const server = createClient({ url, apiKey: process.env.PAWABASE_SECRET_KEY! });
 ```
 
 ## Testing your app
